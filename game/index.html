@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberline Tactics — Hold the Last Light</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#f3e9d2;--dim:#b8a888;--gold:#ffb347;--ember:#ff7a3c;--teal:#37d0c4;--red:#ff5a5a;--panel:#1c1712;--panel2:#28201a;--line:#4a3a2a}
+html,body{height:100%}
+body{font-family:Georgia,'Times New Roman',serif;background:radial-gradient(1200px 700px at 50% -10%,#3a2417 0%,#171009 55%,#0c0705 100%);color:var(--ink);overflow:hidden}
+#app{height:100vh;display:flex;flex-direction:column;padding:10px 14px;gap:8px}
+header{display:flex;align-items:center;gap:14px;height:46px;flex:none}
+h1{font-size:26px;letter-spacing:2px;color:var(--gold);text-shadow:0 2px 12px rgba(255,122,60,.45);white-space:nowrap}
+h1 .sub{font-size:13px;color:var(--dim);letter-spacing:3px;margin-left:8px}
+.hud{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:14px}
+.pill{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;white-space:nowrap}
+.pill b{color:var(--gold)}
+button{font-family:inherit;cursor:pointer;background:linear-gradient(180deg,#5a3a1e,#3d2712);color:var(--ink);border:1px solid #8a5f30;border-radius:8px;padding:7px 14px;font-size:14px;transition:filter .15s,transform .1s}
+button:hover:not(:disabled){filter:brightness(1.25)}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:linear-gradient(180deg,#c85a1e,#8f3c0e);border-color:var(--gold);font-weight:bold}
+main{flex:1;display:flex;gap:14px;min-height:0;justify-content:center}
+#boardWrap{position:relative;flex:none;align-self:center}
+#board{position:relative;width:min(920px,calc(100vw - 396px),calc((100vh - 132px)*1.25));aspect-ratio:10/8;border:3px solid #6b4a26;border-radius:10px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 0 6px #241708,0 0 60px rgba(255,122,60,.12)}
+.tile{position:absolute;width:10%;height:12.5%;border:1px solid rgba(0,0,0,.18)}
+.tile svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tile .hl{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .12s}
+.tile.move .hl{background:rgba(80,180,255,.38);opacity:1;box-shadow:inset 0 0 0 2px rgba(140,210,255,.8)}
+.tile.atk .hl{background:rgba(255,70,60,.42);opacity:1;box-shadow:inset 0 0 0 2px rgba(255,120,110,.9)}
+.tile.healT .hl{background:rgba(90,230,140,.4);opacity:1;box-shadow:inset 0 0 0 2px rgba(140,255,180,.9)}
+.tile.path .hl{background:rgba(255,220,120,.55);opacity:1}
+.tile.cursor{box-shadow:inset 0 0 0 3px #ffe9a8;z-index:3}
+.tile:hover{filter:brightness(1.12)}
+.unit{position:absolute;width:10%;height:12.5%;z-index:5;transition:left .13s linear,top .13s linear;pointer-events:none}
+.unit .token{position:absolute;left:9%;top:4%;width:82%;height:78%;border-radius:50% 50% 46% 46%;display:flex;align-items:center;justify-content:center;border:2px solid rgba(0,0,0,.55);box-shadow:0 4px 8px rgba(0,0,0,.5),inset 0 -6px 10px rgba(0,0,0,.35),inset 0 4px 6px rgba(255,255,255,.25)}
+.unit.player .token{background:radial-gradient(circle at 35% 28%,#7fe8dc,#1d8f86 60%,#11635d)}
+.unit.enemy .token{background:radial-gradient(circle at 35% 28%,#ff9a7a,#c73e2e 60%,#7e2015)}
+.unit.boss .token{background:radial-gradient(circle at 35% 28%,#d9a0ff,#7a2ea0 60%,#45165e);border-color:var(--gold)}
+.unit svg{width:72%;height:72%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.unit .hpbar{position:absolute;left:10%;bottom:3%;width:80%;height:7px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.35);border-radius:4px;overflow:hidden}
+.unit .hpfill{height:100%;background:linear-gradient(90deg,#7ee787,#3fb950);transition:width .35s}
+.unit.enemy .hpfill{background:linear-gradient(90deg,#ffb347,#ff5a5a)}
+.unit .hpnum{position:absolute;right:2%;top:0;font-size:11px;font-weight:bold;color:#fff;text-shadow:0 1px 3px #000}
+.unit .shield{position:absolute;left:0;top:0;font-size:11px;background:#3a6ea5;border:1px solid #bcd8ff;color:#fff;border-radius:999px;padding:0 5px}
+.unit.selected .token{box-shadow:0 0 0 3px #ffe9a8,0 0 18px rgba(255,220,120,.9)}
+.unit.acted{opacity:.48;filter:grayscale(.55)}
+.unit.acted .token:after{content:"✓";position:absolute;right:-4px;bottom:-4px;background:#2e7d32;color:#fff;border-radius:50%;width:17px;height:17px;font-size:12px;line-height:17px;text-align:center;border:1px solid #c8e6c9}
+.unit.flash .token{animation:flash .32s}
+@keyframes flash{0%{filter:brightness(2.6) saturate(.2)}100%{filter:none}}
+.unit.dead{transition:opacity .5s,transform .5s;opacity:0;transform:translateY(10px) scale(.7)}
+.unit .shadow{position:absolute;left:18%;bottom:8%;width:64%;height:14%;background:rgba(0,0,0,.4);border-radius:50%}
+.floater{position:absolute;z-index:9;font-weight:bold;font-size:21px;color:#ffd76a;text-shadow:0 2px 4px #000;pointer-events:none;animation:floatUp 1s ease-out forwards;transform:translate(-50%,0)}
+.floater.heal{color:#8affa8}.floater.hurt{color:#ff8a7a}.floater.info{color:#aee6ff;font-size:15px}
+@keyframes floatUp{0%{opacity:0;margin-top:6px}18%{opacity:1}100%{opacity:0;margin-top:-38px}}
+#banner{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:20;font-size:44px;letter-spacing:4px;color:var(--gold);text-shadow:0 3px 18px #000,0 0 40px rgba(255,122,60,.6);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
+#banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+aside{width:330px;flex:none;display:flex;flex-direction:column;gap:8px;min-height:0}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card h3{font-size:13px;letter-spacing:2px;color:var(--gold);margin-bottom:6px;text-transform:uppercase}
+#objective{font-size:14.5px;line-height:1.45}
+#objective .objName{font-size:17px;color:var(--ink);font-weight:bold}
+#unitInfo{min-height:118px;font-size:14px;line-height:1.5}
+#unitInfo .uName{font-size:18px;font-weight:bold}
+#unitInfo .stats{display:flex;gap:10px;flex-wrap:wrap;color:var(--dim)}
+#unitInfo .stats b{color:var(--ink)}
+#forecast{font-size:14px;line-height:1.5;min-height:64px}
+#forecast .kill{color:var(--red);font-weight:bold}
+#forecast .good{color:#8affa8;font-weight:bold}
+#actions{display:flex;gap:8px;flex-wrap:wrap}
+#actions button{flex:1;min-width:92px}
+#log{flex:1;min-height:60px;overflow:hidden;font-size:13px;line-height:1.55;color:var(--dim)}
+#log div:first-child{color:var(--ink)}
+#endTurn{width:100%;font-size:17px;padding:11px}
+footer{flex:none;display:flex;gap:14px;font-size:12.5px;color:var(--dim);justify-content:center}
+#overlay{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(8,4,2,.72);backdrop-filter:blur(3px)}
+#overlay.show{display:flex}
+.panel{width:min(760px,92vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,#2e2115,#1a120a);border:2px solid #8a5f30;border-radius:16px;padding:30px 38px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.8)}
+.panel .bigTitle{font-size:52px;letter-spacing:4px;color:var(--gold);text-shadow:0 3px 24px rgba(255,122,60,.55)}
+.panel .tagline{color:var(--dim);letter-spacing:3px;margin:6px 0 16px;font-size:14px}
+.panel p{line-height:1.6;font-size:15.5px;margin:10px 0}
+.panel .cols{display:flex;gap:18px;text-align:left;margin:14px 0}
+.panel .cols>div{flex:1;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.65}
+.panel h4{color:var(--gold);letter-spacing:1px;margin-bottom:5px;font-size:14px}
+.panel .btnRow{display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.panel .btnRow button{font-size:17px;padding:12px 28px}
+.upgRow{display:flex;gap:14px;margin-top:16px}
+.upg{flex:1;background:linear-gradient(180deg,#3a2a16,#241708);border:2px solid #8a5f30;border-radius:12px;padding:18px 12px;cursor:pointer;transition:transform .15s,border-color .15s}
+.upg:hover{transform:translateY(-4px);border-color:var(--gold)}
+.upg .ic{font-size:36px}.upg .nm{font-size:17px;font-weight:bold;color:var(--gold);margin:8px 0 5px}
+.upg .ds{font-size:13.5px;color:var(--dim);line-height:1.55}
+.stars{font-size:40px;color:var(--gold);letter-spacing:8px;text-shadow:0 0 22px rgba(255,179,71,.7)}
+kbd{background:#3a2c1c;border:1px solid #6b4a26;border-bottom-width:3px;border-radius:5px;padding:0 6px;font-family:inherit;font-size:12px}
+.ember{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--gold);opacity:.0;animation:rise 5s linear infinite;pointer-events:none}
+@keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:.9}100%{transform:translateY(-46vh) translateX(30px);opacity:0}}
+@media (max-height:760px){h1{font-size:21px}.panel .bigTitle{font-size:40px}#unitInfo{min-height:100px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>EMBERLINE<span class="sub">TACTICS · HOLD THE LAST LIGHT</span></h1>
+  <div class="hud">
+    <span class="pill" id="hudLevel">Chapter —</span>
+    <span class="pill" id="hudTurn">Turn 1</span>
+    <span class="pill" id="hudPhase"><b>Your move</b></span>
+    <button id="helpBtn" title="How to play (H)">? Help</button>
+    <button id="soundBtn" title="Toggle sound (M)">Sound: on</button>
+  </div>
+</header>
+<main>
+  <div id="boardWrap"><div id="board"></div><div id="banner"></div></div>
+  <aside>
+    <div class="card" id="objective"></div>
+    <div class="card"><h3>Unit</h3><div id="unitInfo">Select one of your units (teal) to move and strike.</div></div>
+    <div class="card"><h3>Forecast</h3><div id="forecast">Hover a target in range to preview damage and counterattack.</div></div>
+    <div id="actions">
+      <button id="specialBtn" disabled>Special</button>
+      <button id="waitBtn" disabled>Wait</button>
+      <button id="undoBtn" disabled>Undo move</button>
+    </div>
+    <div class="card" id="log"></div>
+    <button id="endTurn" class="primary">End Turn ⏎</button>
+  </aside>
+</main>
+<footer><span>Click unit → blue tiles move · red tiles attack · green tiles heal</span><span><kbd>Tab</kbd> next unit</span><span><kbd>←↑↓→</kbd>+<kbd>Enter</kbd> cursor</span><span><kbd>Esc</kbd> cancel</span><span><kbd>E</kbd> end turn</span><span><kbd>H</kbd> help</span></footer>
+</div>
+<div id="overlay"></div>
+<script>
+"use strict";
+/* ============ Emberline Tactics — core (DOM-free, testable) ============ */
+var W=10,H=8;
+var TERRAIN={
+ ".":{name:"Plains",cost:1,def:0,desc:"Open ground."},
+ "=":{name:"Bridge",cost:1,def:0,desc:"A narrow crossing over the river."},
+ "F":{name:"Forest",cost:2,def:2,cover:3,desc:"Cover: ranged attacks against a unit here deal 3 less. Costs 2 to enter."},
+ "H":{name:"High ground",cost:2,def:1,desc:"Attacker here deals +2 damage; ranged units gain +1 range. Costs 2 to enter."},
+ "T":{name:"Fort",cost:1,def:3,desc:"Strong walls: +3 defence, restores 3 HP at the start of its owner's turn."},
+ "~":{name:"River",cost:99,def:0,desc:"Impassable."},
+ "#":{name:"Crags",cost:99,def:0,desc:"Impassable rock."}
+};
+var CLASSES={
+ knight:{name:"Knight",hp:34,atk:9,def:3,mov:4,rmin:1,rmax:1,role:"Front line. Holds bridges and chokepoints.",
+   special:{name:"Bulwark",cd:3,desc:"Gain an 8-point shield that absorbs damage."}},
+ archer:{name:"Archer",hp:24,atk:8,def:1,mov:4,rmin:2,rmax:3,role:"Longbow. Cannot shoot adjacent foes — keep distance.",
+   special:{name:"Piercing Shot",cd:3,desc:"A shot at range 2–4 for +5 damage that ignores forest cover."}},
+ mage:{name:"Pyromancer",hp:22,atk:10,def:0,mov:4,rmin:1,rmax:2,role:"Fragile, devastating. Fireball clears clustered foes.",
+   special:{name:"Fireball",cd:3,desc:"Blast a tile within 3: every foe on it and beside it takes 7 damage."}},
+ cleric:{name:"Cleric",hp:26,atk:5,def:1,mov:4,rmin:1,rmax:2,heal:9,role:"Heals allies for 9 (range 0–2) instead of attacking.",
+   special:{name:"Radiance",cd:4,desc:"Heal every ally within 2 tiles for 8."}},
+ grunt:{name:"Ash Grunt",hp:20,atk:7,def:1,mov:4,rmin:1,rmax:1,role:"Common raider."},
+ skirmisher:{name:"Skirmisher",hp:16,atk:6,def:0,mov:6,rmin:1,rmax:1,role:"Fast flanker."},
+ crossbow:{name:"Crossbowman",hp:18,atk:7,def:0,mov:4,rmin:2,rmax:3,role:"Shoots from behind the line."},
+ brute:{name:"Brute",hp:36,atk:10,def:2,mov:3,rmin:1,rmax:1,role:"Slow wall of muscle."},
+ cultist:{name:"Ash Cultist",hp:18,atk:6,def:0,mov:4,rmin:1,rmax:2,heal:8,role:"Heals wounded raiders."},
+ warlord:{name:"Vharok, Ash Warlord",hp:46,atk:11,def:3,mov:4,rmin:1,rmax:2,role:"Boss. Slams every adjacent foe when surrounded.",boss:true}
+};
+var LEVELS=[
+ {name:"Chapter I — Ember Ford",par:7,
+  intro:"Raiders are crossing the ford to burn the last lighthouse. Hold the bridges, break their line, and drive them back into the river mist.",
+  objective:"Defeat all raiders. The river is impassable — the two bridges are chokepoints your Knight can hold.",
+  map:["....~~....",".F..~~..F.","....==....","..F.~~.H..","....~~....",".H..~~..F.","....==....",".F..~~...."],
+  players:[["knight",2,3],["archer",1,2],["mage",1,5],["cleric",2,4]],
+  enemies:[["grunt",7,2],["grunt",7,5],["skirmisher",8,4],["crossbow",9,3],["grunt",8,6]]},
+ {name:"Chapter II — Pinewatch Ruins",par:9,
+  intro:"The raiders regroup among the pines, crossbows on the high ground and a cultist stitching their wounded back together. Kill the healer first.",
+  objective:"Defeat all raiders. Forest gives cover against arrows; high ground extends bow range. Their cultist heals — focus it down.",
+  map:[".F..#..F..","..F....H..",".H..FF....","....##..F.",".F........","..H..FF.#.","....F.....",".F..H...F."],
+  players:[["knight",1,4],["archer",0,3],["mage",0,5],["cleric",1,5]],
+  enemies:[["grunt",7,3],["grunt",8,4],["skirmisher",6,1],["crossbow",8,1],["crossbow",9,6],["cultist",9,4],["brute",7,4]]},
+ {name:"Chapter III — The Ashen Throne",par:11,
+  intro:"Vharok himself waits on the fort, ringed by his guard. Break the ring, mind his slam, and relight the coast.",
+  objective:"Defeat Vharok and his guard. Forts grant +3 defence and mend their holder. Do not cluster beside Vharok — he slams everyone adjacent.",
+  map:["..#....#..",".F..TT..F.","....TT....",".H..##..H.","..F....F..","....~~....",".F..==..F.","....~~...."],
+  players:[["knight",4,6],["archer",3,7],["mage",6,7],["cleric",5,6]],
+  enemies:[["warlord",5,2],["brute",3,3],["grunt",6,3],["crossbow",2,1],["crossbow",7,1],["cultist",5,1],["skirmisher",1,4]]}
+];
+var UPGRADES=[
+ {id:"vitality",icon:"♥",name:"Ember Vitality",desc:"+5 max HP for the whole company, and heal 10 now."},
+ {id:"sharpen",icon:"⚔",name:"Sharpened Steel",desc:"+1 attack for every member of the company, permanently."},
+ {id:"aegis",icon:"⛨",name:"Aegis Plating",desc:"+1 defence for every member of the company, permanently."},
+ {id:"swift",icon:"➤",name:"Swift Boots",desc:"+1 movement for every member of the company, permanently."},
+ {id:"rations",icon:"✚",name:"Field Rations",desc:"Fully heal the whole company before the next chapter."},
+ {id:"focus",icon:"✦",name:"Kindled Focus",desc:"Special abilities recharge 1 turn faster (minimum 2)."}
+];
+function key(x,y){return x+","+y;}
+function inB(x,y){return x>=0&&y>=0&&x<W&&y<H;}
+function dist(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y);}
+function tileAt(g,x,y){return g.map[y][x];}
+function unitAt(g,x,y){for(var i=0;i<g.units.length;i++){var u=g.units[i];if(u.hp>0&&u.x===x&&u.y===y)return u;}return null;}
+function alive(g,side){return g.units.filter(function(u){return u.hp>0&&(!side||u.side===side);});}
+var uidSeq=1;
+function makeUnit(cls,side,x,y,scale,carry){
+ var c=CLASSES[cls];
+ var u={id:uidSeq++,cls:cls,side:side,x:x,y:y,name:c.name,maxhp:c.hp,atk:c.atk,def:c.def,mov:c.mov,
+  rmin:c.rmin,rmax:c.rmax,heal:c.heal||0,boss:!!c.boss,shield:0,cd:0,acted:false,moved:false};
+ if(scale){u.maxhp+=scale.hp||0;u.atk+=scale.atk||0;}
+ if(carry&&side==="player"){u.maxhp+=carry.hpBonus;u.atk+=carry.atkBonus;u.def+=carry.defBonus;u.mov+=carry.movBonus;}
+ u.hp=u.maxhp;
+ if(carry&&side==="player"&&carry.hp&&carry.hp[cls]!=null)u.hp=Math.max(1,Math.min(u.maxhp,carry.hp[cls]));
+ return u;
+}
+function newGame(levelIdx,carry){
+ var L=LEVELS[levelIdx];
+ var scale=levelIdx===0?null:(levelIdx===1?{hp:2,atk:0}:{hp:2,atk:0});
+ var g={level:levelIdx,map:L.map,units:[],turn:1,phase:"player",over:null,
+   carry:carry||{hpBonus:0,atkBonus:0,defBonus:0,movBonus:0,cdBonus:0,hp:null},
+   stats:{kills:0,damageDealt:0,healing:0,turns:0}};
+ L.players.forEach(function(p){g.units.push(makeUnit(p[0],"player",p[1],p[2],null,g.carry));});
+ L.enemies.forEach(function(p){g.units.push(makeUnit(p[0],"enemy",p[1],p[2],scale,null));});
+ return g;
+}
+/* Dijkstra movement range; allies may be passed, foes block, nobody may share a tile. */
+function reachable(g,u){
+ var cost={},prev={},start=key(u.x,u.y);cost[start]=0;
+ var pq=[[0,u.x,u.y]];
+ while(pq.length){
+  pq.sort(function(a,b){return a[0]-b[0];});
+  var cur=pq.shift(),c=cur[0],x=cur[1],y=cur[2];
+  if(c>cost[key(x,y)])continue;
+  var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  for(var i=0;i<4;i++){
+   var nx=x+dirs[i][0],ny=y+dirs[i][1];
+   if(!inB(nx,ny))continue;
+   var t=TERRAIN[tileAt(g,nx,ny)];
+   if(t.cost>=99)continue;
+   var occ=unitAt(g,nx,ny);
+   if(occ&&occ.side!==u.side)continue;
+   var nc=c+t.cost;
+   if(nc>u.mov)continue;
+   var k=key(nx,ny);
+   if(cost[k]==null||nc<cost[k]){cost[k]=nc;prev[k]=key(x,y);pq.push([nc,nx,ny]);}
+  }
+ }
+ var out={};
+ Object.keys(cost).forEach(function(k){
+  var p=k.split(","),x=+p[0],y=+p[1],occ=unitAt(g,x,y);
+  if(occ&&occ!==u)return; /* may pass allies, may not stop on them */
+  var path=[],kk=k;
+  while(kk){var q=kk.split(",");path.unshift({x:+q[0],y:+q[1]});kk=prev[kk];}
+  out[k]={x:x,y:y,cost:cost[k],path:path};
+ });
+ return out;
+}
+function rangeOf(g,u,x,y){ /* effective weapon range from a tile (hill extends ranged) */
+ var rmax=u.rmax;
+ if(u.rmax>=2&&tileAt(g,x,y)==="H")rmax+=1;
+ return {min:u.rmin,max:rmax};
+}
+function canHitFrom(g,u,fromX,fromY,target,opts){
+ opts=opts||{};
+ var r=rangeOf(g,u,fromX,fromY);
+ var d=Math.abs(fromX-target.x)+Math.abs(fromY-target.y);
+ var lo=opts.rmin!=null?opts.rmin:r.min, hi=opts.rmax!=null?opts.rmax:r.max;
+ return d>=lo&&d<=hi;
+}
+/* Deterministic damage: attack + hill − defence − terrain − forest cover (ranged only). */
+function damageCalc(g,att,def,opts){
+ opts=opts||{};
+ var fromX=opts.fromX!=null?opts.fromX:att.x, fromY=opts.fromY!=null?opts.fromY:att.y;
+ var dmg=att.atk+(opts.bonus||0);
+ if(tileAt(g,fromX,fromY)==="H")dmg+=2;
+ dmg-=def.def+TERRAIN[tileAt(g,def.x,def.y)].def;
+ var ranged=Math.abs(fromX-def.x)+Math.abs(fromY-def.y)>=2;
+ if(ranged&&!opts.ignoreCover)dmg-=(TERRAIN[tileAt(g,def.x,def.y)].cover||0);
+ if(opts.counter)dmg=Math.floor(dmg*0.6);
+ return Math.max(1,dmg);
+}
+function applyDamage(g,target,amount,events,source){
+ var absorbed=Math.min(target.shield,amount);
+ target.shield-=absorbed;
+ var hpLoss=amount-absorbed;
+ target.hp-=hpLoss;
+ events.push({type:"damage",unit:target,amount:amount,hpLoss:hpLoss,absorbed:absorbed,source:source||null});
+ if(target.hp<=0){target.hp=0;events.push({type:"death",unit:target});}
+ return hpLoss;
+}
+/* Attack + possible counterattack. Returns event list for animation/log. */
+function applyAttack(g,att,def,opts){
+ opts=opts||{};
+ var events=[];
+ var dmg=damageCalc(g,att,def,opts);
+ applyDamage(g,def,dmg,events,att);
+ if(def.hp>0&&!opts.noCounter&&canHitFrom(g,def,def.x,def.y,att)){
+  var cd=damageCalc(g,def,att,{counter:true});
+  events.push({type:"counter",unit:def,target:att});
+  applyDamage(g,att,cd,events,def);
+ }
+ checkEnd(g);
+ return events;
+}
+function applyHeal(g,healer,target,amount){
+ amount=amount||healer.heal;
+ var healed=Math.min(amount,target.maxhp-target.hp);
+ target.hp+=healed;
+ return [{type:"heal",unit:target,amount:healed,source:healer}];
+}
+function checkEnd(g){
+ if(g.over)return g.over;
+ if(alive(g,"enemy").length===0)g.over="win";
+ else if(alive(g,"player").length===0)g.over="lose";
+ return g.over;
+}
+function forecast(g,att,def,opts){
+ opts=opts||{};
+ var dmg=damageCalc(g,att,def,opts);
+ var effDmg=Math.max(0,dmg-def.shield);
+ var kills=effDmg>=def.hp;
+ var counter=null;
+ if(!kills&&!opts.noCounter&&canHitFrom(g,def,def.x,def.y,att)){
+  var cd=damageCalc(g,def,att,{counter:true});
+  counter={dmg:cd,kills:Math.max(0,cd-att.shield)>=att.hp};
+ }
+ return {dmg:dmg,kills:kills,counter:counter};
+}
+/* ---------- Enemy / auto AI: evaluate every reachable tile × target ---------- */
+function aiPlan(g,u){
+ var reach=reachable(g,u);
+ var foes=alive(g,u.side==="player"?"enemy":"player");
+ var allies=alive(g,u.side);
+ var best=null;
+ Object.keys(reach).forEach(function(k){
+  var t=reach[k];
+  var terrDef=TERRAIN[tileAt(g,t.x,t.y)].def+(TERRAIN[tileAt(g,t.x,t.y)].cover||0);
+  /* healing first for healers when an ally is badly hurt */
+  if(u.heal){
+   allies.forEach(function(a){
+    if(a===u&&a.hp>=a.maxhp)return;
+    var d=Math.abs(t.x-a.x)+Math.abs(t.y-a.y);
+    if(d>2||a.hp>=a.maxhp)return;
+    var missing=a.maxhp-a.hp;
+    var score=missing*2.2+(a.hp/a.maxhp<0.4?26:0)+terrDef*2-t.cost*0.4;
+    if(!best||score>best.score)best={score:score,to:t,action:"heal",target:a};
+   });
+  }
+  foes.forEach(function(f){
+   if(!canHitFrom(g,u,t.x,t.y,f))return;
+   var dmg=damageCalc(g,u,f,{fromX:t.x,fromY:t.y});
+   var eff=Math.max(0,dmg-f.shield);
+   var kills=eff>=f.hp;
+   var score=eff*3+(kills?60:0)+terrDef*2.5-t.cost*0.4;
+   if(f.cls==="cleric"||f.cls==="cultist")score+=14;      /* kill the healer */
+   if(f.cls==="mage")score+=8;
+   score+=(1-f.hp/f.maxhp)*16;                            /* finish the wounded */
+   if(!kills&&canHitFrom(g,f,f.x,f.y,{x:t.x,y:t.y})){
+    var cd=damageCalc(g,f,u,{fromX:f.x,fromY:f.y,counter:true});
+    score-=Math.max(0,cd-u.shield)*1.6;
+    if(Math.max(0,cd-u.shield)>=u.hp)score-=45;           /* don't suicide */
+   }
+   if(u.rmin>=2)score+=2;                                 /* archers like distance */
+   if(!best||score>best.score)best={score:score,to:t,action:"attack",target:f};
+  });
+ });
+ if(best&&(best.action==="attack"||best.score>10))return best;
+ /* No good attack: advance toward nearest foe, preferring cover. */
+ var bestMove=null;
+ Object.keys(reach).forEach(function(k){
+  var t=reach[k];
+  var nearest=99;
+  foes.forEach(function(f){nearest=Math.min(nearest,Math.abs(t.x-f.x)+Math.abs(t.y-f.y));});
+  var terrDef=TERRAIN[tileAt(g,t.x,t.y)].def+(TERRAIN[tileAt(g,t.x,t.y)].cover||0);
+  var score=-nearest*6+terrDef*3-t.cost*0.3;
+  if(u.rmin>=2&&nearest<2)score-=20; /* keep bow distance */
+  if(!bestMove||score>bestMove.score)bestMove={score:score,to:t,action:"wait",target:null};
+ });
+ return bestMove||{score:0,to:{x:u.x,y:u.y,path:[{x:u.x,y:u.y}]},action:"wait",target:null};
+}
+function applyPlan(g,u,plan){
+ var events=[];
+ u.x=plan.to.x;u.y=plan.to.y;u.moved=true;
+ if(plan.action==="attack"&&plan.target&&plan.target.hp>0)events=applyAttack(g,u,plan.target);
+ else if(plan.action==="heal"&&plan.target&&plan.target.hp>0)events=applyHeal(g,u,plan.target);
+ u.acted=true;
+ checkEnd(g);
+ return events;
+}
+function startSideTurn(g,side){
+ var events=[];
+ alive(g,side).forEach(function(u){
+  u.acted=false;u.moved=false;
+  if(u.cd>0)u.cd--;
+  if(tileAt(g,u.x,u.y)==="T"&&u.hp<u.maxhp){
+   var healed=Math.min(3,u.maxhp-u.hp);u.hp+=healed;
+   events.push({type:"heal",unit:u,amount:healed,fort:true});
+  }
+ });
+ return events;
+}
+/* ================= UI ================= */
+var ICONS={
+ knight:'<path d="M24 6 L40 12 V26 C40 37 33 43 24 46 C15 43 8 37 8 26 V12 Z" fill="#e8f6f3" stroke="#0d4f4a" stroke-width="2"/><path d="M24 12 V40 M15 20 H33" stroke="#c85a1e" stroke-width="4" stroke-linecap="round"/>',
+ archer:'<path d="M32 5 C16 16 16 32 32 43" fill="none" stroke="#fff3d6" stroke-width="4" stroke-linecap="round"/><path d="M32 5 L32 43" stroke="#ffe9a8" stroke-width="2"/><path d="M12 24 H40 M34 17 L42 24 L34 31" fill="none" stroke="#ffd76a" stroke-width="3.5" stroke-linecap="round"/>',
+ mage:'<path d="M24 4 L38 34 H10 Z" fill="#5b3a8e" stroke="#2c1a4d" stroke-width="2"/><ellipse cx="24" cy="37" rx="17" ry="5" fill="#7a4fb5"/><path d="M24 14 l2.2 4.6 5 .7 -3.6 3.5 .9 5 -4.5-2.4 -4.5 2.4 .9-5 -3.6-3.5 5-.7Z" fill="#ffd76a"/>',
+ cleric:'<path d="M20 8 h8 v12 h12 v8 H28 v12 h-8 V28 H8 v-8 h12Z" fill="#fff7e0" stroke="#b8860b" stroke-width="2"/>',
+ grunt:'<path d="M14 42 L34 12" stroke="#6b4a26" stroke-width="5" stroke-linecap="round"/><path d="M26 6 C38 8 42 16 40 26 C33 20 27 18 20 19 C21 12 22 8 26 6Z" fill="#d8dde3" stroke="#555" stroke-width="2"/>',
+ skirmisher:'<path d="M36 6 L18 32 L12 30 L28 8Z" fill="#e8edf2" stroke="#666" stroke-width="1.6"/><path d="M16 30 L8 40 M12 26 L20 34" stroke="#8a5f30" stroke-width="4" stroke-linecap="round"/>',
+ crossbow:'<path d="M8 14 C18 24 30 24 40 14 M8 14 L14 30 M40 14 L34 30" fill="none" stroke="#e8dcc0" stroke-width="3.5"/><path d="M24 18 V42 M18 36 h12" stroke="#ffd76a" stroke-width="4" stroke-linecap="round"/>',
+ brute:'<path d="M10 8 C4 18 8 26 14 28 M38 8 C44 18 40 26 34 28" fill="none" stroke="#f0e6d2" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="27" r="13" fill="#8e4a3a" stroke="#4d2015" stroke-width="2"/><circle cx="19" cy="25" r="2.2" fill="#ffd76a"/><circle cx="29" cy="25" r="2.2" fill="#ffd76a"/><path d="M17 34 h14" stroke="#2b120a" stroke-width="3" stroke-linecap="round"/>',
+ cultist:'<path d="M24 5 C35 12 38 24 36 42 H12 C10 24 13 12 24 5Z" fill="#3a2c4d" stroke="#191024" stroke-width="2"/><ellipse cx="24" cy="23" rx="7" ry="9" fill="#120c1c"/><circle cx="21" cy="21" r="1.8" fill="#ff7a3c"/><circle cx="27" cy="21" r="1.8" fill="#ff7a3c"/>',
+ warlord:'<path d="M8 36 L12 14 L20 26 L24 10 L28 26 L36 14 L40 36Z" fill="#ffd76a" stroke="#8a5f00" stroke-width="2"/><rect x="8" y="36" width="32" height="6" rx="2" fill="#c85a1e"/><circle cx="24" cy="29" r="3.4" fill="#ff5a5a"/>'
+};
+function icon(cls){return '<svg viewBox="0 0 48 48" aria-hidden="true">'+(ICONS[cls]||ICONS.grunt)+'</svg>';}
+var TILE_BG={".":["#7d9b52","#74924b"],"=":["#a07a4a","#96703f"],"F":["#4d7038","#456636"],"H":["#9b8a5a","#8f7d50"],"T":["#8d8578","#7f776a"],"~":["#2e6f9e","#28648f"],"#":["#6e6257","#62564c"]};
+function tileGlyph(ch,x,y){
+ if(ch==="F")return '<svg viewBox="0 0 60 60"><path d="M20 8 L30 30 H10Z M40 14 L49 34 H31Z" fill="#2c5226"/><path d="M30 22 L42 46 H18Z" fill="#35652d"/><rect x="27" y="44" width="6" height="9" fill="#5a3d1e"/></svg>';
+ if(ch==="H")return '<svg viewBox="0 0 60 60"><path d="M6 48 L26 18 L38 34 L46 24 L56 48Z" fill="#b3a06e" stroke="#7a6a40" stroke-width="2"/><path d="M21 26 L26 18 L31 26 L26 23Z" fill="#f4ecd8"/></svg>';
+ if(ch==="~")return '<svg viewBox="0 0 60 60"><path d="M4 20 q8-7 16 0 t16 0 t16 0 M4 38 q8-7 16 0 t16 0 t16 0" fill="none" stroke="#bfe6ff" stroke-width="3" stroke-linecap="round" opacity=".75"/></svg>';
+ if(ch==="#")return '<svg viewBox="0 0 60 60"><path d="M8 50 L20 16 L34 30 L42 12 L54 50Z" fill="#7d7062" stroke="#4a4036" stroke-width="2"/><path d="M20 16 L26 34 M42 12 L38 32" stroke="#574b3e" stroke-width="2.4"/></svg>';
+ if(ch==="T")return '<svg viewBox="0 0 60 60"><rect x="8" y="20" width="44" height="30" fill="#9a9184" stroke="#5c554b" stroke-width="2"/><path d="M8 20 v-8 h9 v8 M25 20 v-8 h10 v8 M43 20 v-8 h9 v8" fill="#8d8478" stroke="#5c554b" stroke-width="2"/><rect x="25" y="34" width="10" height="16" fill="#4a3421"/></svg>';
+ if(ch==="=")return '<svg viewBox="0 0 60 60"><path d="M2 12 h56 M2 30 h56 M2 48 h56" stroke="#6e4f28" stroke-width="4"/><path d="M14 2 v56 M46 2 v56" stroke="#7d5a2e" stroke-width="3"/></svg>';
+ if((x*7+y*13)%5===0)return '<svg viewBox="0 0 60 60"><path d="M18 50 q2-10-3-15 M24 50 q0-11 5-16 M42 52 q2-9-2-14" stroke="#5d7f3e" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
+ return "";
+}
+var G=null,sel=null,reachCache=null,mode="idle",busy=false,preMove=null,cursor=null,soundOn=true,audioCtx=null;
+var campaign=null,chapterStartCarry=null,totalStats=null;
+function $(id){return document.getElementById(id);}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function beep(freq,dur,type,vol,slide){
+ if(!soundOn)return;
+ try{
+  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  var o=audioCtx.createOscillator(),gn=audioCtx.createGain(),t=audioCtx.currentTime;
+  o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
+  if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+  gn.gain.setValueAtTime(vol||0.08,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(gn);gn.connect(audioCtx.destination);o.start(t);o.stop(t+dur);
+ }catch(e){}
+}
+function sfx(name){
+ if(name==="select")beep(660,.07,"sine",.05);
+ else if(name==="move")beep(300,.06,"triangle",.04,380);
+ else if(name==="hit"){beep(160,.16,"sawtooth",.09,70);beep(90,.2,"square",.05,50);}
+ else if(name==="shoot")beep(900,.14,"sawtooth",.05,240);
+ else if(name==="heal"){beep(523,.16,"sine",.06);setTimeout(function(){beep(784,.22,"sine",.06);},110);}
+ else if(name==="fire"){beep(120,.4,"sawtooth",.1,40);}
+ else if(name==="death")beep(220,.35,"triangle",.08,55);
+ else if(name==="win")[523,659,784,1046].forEach(function(f,i){setTimeout(function(){beep(f,.3,"triangle",.08);},i*150);});
+ else if(name==="lose")[392,330,262,196].forEach(function(f,i){setTimeout(function(){beep(f,.35,"triangle",.08);},i*190);});
+ else if(name==="turn")beep(440,.12,"triangle",.06,587);
+}
+function log(msg){
+ var el=$("log"),d=document.createElement("div");d.textContent=msg;
+ el.insertBefore(d,el.firstChild);
+ while(el.children.length>7)el.removeChild(el.lastChild);
+}
+function banner(text){
+ var b=$("banner");b.textContent=text;b.classList.add("show");
+ setTimeout(function(){b.classList.remove("show");},1150);
+}
+function renderTiles(){
+ var board=$("board");board.innerHTML="";
+ for(var y=0;y<H;y++)for(var x=0;x<W;x++){
+  var ch=G.map[y][x],t=document.createElement("div");
+  t.className="tile";t.dataset.x=x;t.dataset.y=y;
+  t.style.left=(x*10)+"%";t.style.top=(y*12.5)+"%";
+  t.style.background=TILE_BG[ch][(x+y)%2];
+  t.innerHTML=tileGlyph(ch,x,y)+'<div class="hl"></div>';
+  board.appendChild(t);
+ }
+ var fx=document.createElement("div");fx.id="fx";board.appendChild(fx);
+}
+function unitEl(u){return document.querySelector('.unit[data-id="'+u.id+'"]');}
+function renderUnits(){
+ document.querySelectorAll(".unit").forEach(function(e){e.remove();});
+ var board=$("board");
+ alive(G).forEach(function(u){
+  var el=document.createElement("div");
+  el.className="unit "+u.side+(u.boss?" boss":"")+(sel===u?" selected":"")+(u.acted&&u.side==="player"?" acted":"");
+  el.dataset.id=u.id;
+  el.style.left=(u.x*10)+"%";el.style.top=(u.y*12.5)+"%";
+  var pct=Math.max(0,Math.round(u.hp/u.maxhp*100));
+  el.innerHTML='<div class="shadow"></div><div class="token">'+icon(u.cls)+'</div>'+
+   (u.shield>0?'<div class="shield">⛨'+u.shield+'</div>':"")+
+   '<div class="hpnum">'+u.hp+'</div><div class="hpbar"><div class="hpfill" style="width:'+pct+'%"></div></div>';
+  board.appendChild(el);
+ });
+}
+function clearHighlights(){
+ document.querySelectorAll(".tile").forEach(function(t){t.classList.remove("move","atk","healT","path");});
+}
+function tileEl(x,y){return document.querySelector('.tile[data-x="'+x+'"][data-y="'+y+'"]');}
+function refreshHighlights(){
+ clearHighlights();
+ if(cursor){var c=tileEl(cursor.x,cursor.y);if(c)c.classList.add("cursor");}
+ if(!sel||busy||G.phase!=="player")return;
+ if(mode==="move"&&reachCache){
+  Object.keys(reachCache).forEach(function(k){var t=reachCache[k];
+   if(t.x===sel.x&&t.y===sel.y)return;
+   var e=tileEl(t.x,t.y);if(e)e.classList.add("move");});
+ }
+ if(mode==="move"||mode==="attack"){
+  alive(G,"enemy").forEach(function(e){
+   if(canHitFrom(G,sel,sel.x,sel.y,e)){var el=tileEl(e.x,e.y);if(el)el.classList.add("atk");}});
+  if(sel.heal)alive(G,"player").forEach(function(a){
+   if(a.hp<a.maxhp&&dist(sel,a)<=2){var el=tileEl(a.x,a.y);if(el)el.classList.add("healT");}});
+ }
+ if(mode==="special"){
+  if(sel.cls==="archer")alive(G,"enemy").forEach(function(e){
+   if(canHitFrom(G,sel,sel.x,sel.y,e,{rmin:2,rmax:4})){var el=tileEl(e.x,e.y);if(el)el.classList.add("atk");}});
+  if(sel.cls==="mage")for(var y=0;y<H;y++)for(var x=0;x<W;x++)
+   if(Math.abs(x-sel.x)+Math.abs(y-sel.y)<=3){var el2=tileEl(x,y);if(el2)el2.classList.add("atk");}
+ }
+}
+function unitInfoHTML(u){
+ var c=CLASSES[u.cls],terr=TERRAIN[tileAt(G,u.x,u.y)];
+ var rng=u.rmin===u.rmax?u.rmin:(u.rmin+"–"+u.rmax);
+ var html='<div class="uName" style="color:'+(u.side==="player"?"var(--teal)":"#ff9a7a")+'">'+u.name+'</div>'+
+  '<div class="stats"><span>HP <b>'+u.hp+"/"+u.maxhp+'</b></span><span>ATK <b>'+u.atk+'</b></span><span>DEF <b>'+u.def+'</b></span>'+
+  '<span>MOV <b>'+u.mov+'</b></span><span>RNG <b>'+rng+'</b></span>'+(u.heal?'<span>HEAL <b>'+u.heal+'</b></span>':"")+
+  (u.shield?'<span>SHIELD <b>'+u.shield+'</b></span>':"")+'</div>'+
+  '<div style="color:var(--dim)">'+c.role+'</div>'+
+  '<div>On <b>'+terr.name+'</b> — '+terr.desc+'</div>';
+ if(u.side==="player"&&c.special)html+='<div>✦ <b>'+c.special.name+'</b>'+(u.cd>0?' (ready in '+u.cd+')':' (ready)')+': '+c.special.desc+'</div>';
+ return html;
+}
+function showUnit(u){$("unitInfo").innerHTML=u?unitInfoHTML(u):"Select one of your units (teal) to move and strike.";}
+function updateHUD(){
+ $("hudLevel").textContent=LEVELS[G.level].name.split(" — ")[0]+" · "+LEVELS[G.level].name.split(" — ")[1];
+ $("hudTurn").textContent="Turn "+G.turn;
+ $("hudPhase").innerHTML=G.over?(G.over==="win"?"<b>Victory</b>":"<b>Defeat</b>"):
+  (G.phase==="player"?"<b>Your move</b>":"<b>Enemy turn</b>");
+ var left=alive(G,"enemy").length;
+ $("objective").innerHTML='<div class="objName">'+LEVELS[G.level].name+'</div>'+LEVELS[G.level].objective+
+  '<div style="margin-top:5px;color:var(--gold)">Foes remaining: '+left+' · Company standing: '+alive(G,"player").length+"/4</div>";
+ var sp=$("specialBtn");
+ if(sel&&CLASSES[sel.cls].special&&!sel.acted&&G.phase==="player"&&!busy){
+  sp.disabled=sel.cd>0;
+  sp.textContent="✦ "+CLASSES[sel.cls].special.name+(sel.cd>0?" ("+sel.cd+")":"");
+ }else{sp.disabled=true;sp.textContent="Special";}
+ $("waitBtn").disabled=!(sel&&!sel.acted&&G.phase==="player"&&!busy);
+ $("undoBtn").disabled=!(sel&&preMove&&mode==="attack"&&!busy);
+ $("endTurn").disabled=busy||G.phase!=="player"||!!G.over;
+ var ready=alive(G,"player").some(function(u){return !u.acted;});
+ $("endTurn").textContent=(!ready&&G.phase==="player")?"End Turn ⏎ (all acted)":"End Turn ⏎";
+}
+function render(){renderUnits();refreshHighlights();updateHUD();}
+function floater(u,text,cls){
+ var fx=$("fx");if(!fx)return;
+ var d=document.createElement("div");d.className="floater "+(cls||"");
+ d.textContent=text;d.style.left=((u.x+0.5)*10)+"%";d.style.top=(u.y*12.5)+"%";
+ fx.appendChild(d);setTimeout(function(){d.remove();},1050);
+}
+function flash(u){var e=unitEl(u);if(e){e.classList.remove("flash");void e.offsetWidth;e.classList.add("flash");}}
+async function animateMove(u,path){
+ var el=unitEl(u);
+ for(var i=1;i<path.length;i++){
+  u.x=path[i].x;u.y=path[i].y;
+  if(el){el.style.left=(u.x*10)+"%";el.style.top=(u.y*12.5)+"%";}
+  sfx("move");await sleep(135);
+ }
+ renderUnits();
+}
+async function playEvents(events,attacker){
+ for(var i=0;i<events.length;i++){
+  var ev=events[i];
+  if(ev.type==="damage"){
+   flash(ev.unit);
+   floater(ev.unit,"-"+ev.amount+(ev.absorbed?" ⛨":""),ev.unit.side==="player"?"hurt":"");
+   if(attacker&&ev.source===attacker&&ev.unit.side==="enemy")totalStats.damage+=ev.hpLoss;
+   log((ev.source?ev.source.name:"Blast")+" hits "+ev.unit.name+" for "+ev.amount+".");
+   sfx(attacker&&attacker.rmax>=2&&dist(attacker,ev.unit)>=2?"shoot":"hit");
+   renderUnits();await sleep(340);
+  }else if(ev.type==="counter"){
+   floater(ev.unit,"Counter!","info");log(ev.unit.name+" counterattacks!");await sleep(260);
+  }else if(ev.type==="heal"){
+   floater(ev.unit,"+"+ev.amount,"heal");sfx("heal");
+   log(ev.unit.name+" recovers "+ev.amount+" HP"+(ev.fort?" (fort)":"."));
+   renderUnits();await sleep(300);
+  }else if(ev.type==="death"){
+   var el=unitEl(ev.unit);
+   if(el)el.classList.add("dead");
+   floater(ev.unit,"Fallen!","hurt");sfx("death");
+   log(ev.unit.name+" has fallen.");
+   if(ev.unit.side==="enemy")totalStats.kills++;
+   await sleep(480);renderUnits();
+  }
+ }
+}
+function select(u){
+ sel=u;preMove=null;mode="move";reachCache=reachable(G,u);
+ sfx("select");showUnit(u);
+ $("forecast").innerHTML=u.heal?"Click a wounded ally in green to heal, a foe in red to attack, or a blue tile to move.":
+  "Blue tiles: move. Red foes: attack now. Move first, then strike — or Wait / Special.";
+ render();
+}
+function deselect(){sel=null;mode="idle";reachCache=null;preMove=null;render();}
+function afterAction(){
+ var u=sel;if(u)u.acted=true;
+ sel=null;mode="idle";reachCache=null;preMove=null;
+ render();
+ if(checkEnd(G)){endChapter();return;}
+ var next=alive(G,"player").filter(function(p){return !p.acted;})[0];
+ if(next)showUnit(next);
+ else $("forecast").innerHTML='<span class="good">Everyone has acted — End Turn when ready.</span>';
+}
+async function doAttack(att,def,opts){
+ busy=true;clearHighlights();updateHUD();
+ var events=applyAttack(G,att,def,opts||{});
+ await playEvents(events,att);
+ busy=false;afterAction();
+}
+async function doHeal(healer,target){
+ busy=true;clearHighlights();updateHUD();
+ var events=applyHeal(G,healer,target);
+ totalStats.healing+=events[0].amount;
+ await playEvents(events,healer);
+ busy=false;afterAction();
+}
+async function useSpecial(){
+ if(!sel||sel.cd>0||busy)return;
+ var u=sel,c=CLASSES[u.cls];
+ if(u.cls==="archer"||u.cls==="mage"){
+  mode="special";render();
+  $("forecast").innerHTML=u.cls==="archer"?"Choose a foe at range 2–4 for Piercing Shot (Esc to cancel).":
+   "Choose a blast tile within 3 — foes on and beside it burn (Esc to cancel).";
+  return;
+ }
+ busy=true;clearHighlights();
+ u.cd=Math.max(2,c.special.cd-(G.carry.cdBonus||0));
+ if(u.cls==="knight"){
+  u.shield+=8;floater(u,"⛨ +8","info");log(u.name+" raises Bulwark (+8 shield).");sfx("turn");
+  renderUnits();await sleep(380);
+ }else if(u.cls==="cleric"){
+  var events=[];
+  alive(G,"player").forEach(function(a){if(dist(u,a)<=2&&a.hp<a.maxhp)events=events.concat(applyHeal(G,u,a,8));});
+  if(!events.length){busy=false;u.cd=0;log("Radiance: nobody in range needs healing.");render();return;}
+  totalStats.healing+=events.reduce(function(s,e){return s+e.amount;},0);
+  log(u.name+" calls Radiance!");await playEvents(events,u);
+ }
+ busy=false;afterAction();
+}
+async function specialTarget(x,y){
+ var u=sel,c=CLASSES[u.cls],target=unitAt(G,x,y);
+ if(u.cls==="archer"){
+  if(!target||target.side!=="enemy"||!canHitFrom(G,u,u.x,u.y,target,{rmin:2,rmax:4}))return;
+  u.cd=Math.max(2,c.special.cd-(G.carry.cdBonus||0));
+  log(u.name+" looses a Piercing Shot!");
+  await doAttack(u,target,{bonus:5,ignoreCover:true});
+ }else if(u.cls==="mage"){
+  if(Math.abs(x-u.x)+Math.abs(y-u.y)>3)return;
+  u.cd=Math.max(2,c.special.cd-(G.carry.cdBonus||0));
+  busy=true;clearHighlights();updateHUD();sfx("fire");
+  var events=[],center={x:x,y:y};
+  floater(center,"✸","hurt");
+  alive(G,"enemy").forEach(function(e){
+   if(Math.abs(e.x-x)+Math.abs(e.y-y)<=1)applyDamage(G,e,7,events,u);});
+  checkEnd(G);
+  log(u.name+" hurls a Fireball!");
+  if(!events.length){floater(center,"No foes caught","info");await sleep(350);}
+  await playEvents(events,u);
+  busy=false;afterAction();
+ }
+}
+async function clickTile(x,y){
+ if(busy||!G||G.phase!=="player"||G.over)return;
+ if($("overlay").classList.contains("show"))return;
+ cursor={x:x,y:y};
+ var u=unitAt(G,x,y);
+ if(mode==="special"&&sel){await specialTarget(x,y);return;}
+ if(sel&&u&&u.side==="enemy"&&canHitFrom(G,sel,sel.x,sel.y,u)){await doAttack(sel,u);return;}
+ if(sel&&sel.heal&&u&&u.side==="player"&&u.hp<u.maxhp&&dist(sel,u)<=2){await doHeal(sel,u);return;}
+ if(u&&u.side==="player"&&!u.acted){select(u);return;}
+ if(u){showUnit(u);if(u.side==="enemy")showEnemyRange(u);return;}
+ if(sel&&mode==="move"&&reachCache&&reachCache[key(x,y)]){
+  var t=reachCache[key(x,y)];
+  preMove={x:sel.x,y:sel.y};
+  busy=true;clearHighlights();updateHUD();
+  await animateMove(sel,t.path);
+  sel.moved=true;mode="attack";busy=false;
+  $("forecast").innerHTML="Now strike a red foe, heal, use a Special, Wait — or Undo the move.";
+  render();return;
+ }
+ deselect();
+}
+function showEnemyRange(u){
+ clearHighlights();
+ var reach=reachable(G,u);
+ Object.keys(reach).forEach(function(k){var t=reach[k];
+  var e=tileEl(t.x,t.y);if(e)e.classList.add("atk");});
+ $("forecast").innerHTML=u.name+" can reach the red tiles next turn. Range "+u.rmin+"–"+u.rmax+", ATK "+u.atk+".";
+}
+function hoverTile(x,y){
+ if(!G||busy)return;
+ var u=unitAt(G,x,y);
+ document.querySelectorAll(".tile.path").forEach(function(t){t.classList.remove("path");});
+ if(sel&&mode==="move"&&reachCache&&reachCache[key(x,y)]&&!u){
+  reachCache[key(x,y)].path.forEach(function(p){var e=tileEl(p.x,p.y);if(e)e.classList.add("path");});
+ }
+ if(u)showUnit(u);
+ if(sel&&u&&u.side==="enemy"&&(mode==="move"||mode==="attack")&&canHitFrom(G,sel,sel.x,sel.y,u)){
+  var f=forecast(G,sel,u);
+  $("forecast").innerHTML="<b>"+sel.name+"</b> → <b>"+u.name+"</b>: deal <b>"+f.dmg+"</b>"+
+   (f.kills?' <span class="kill">— lethal!</span>':" (leaves "+Math.max(0,u.hp-Math.max(0,f.dmg-u.shield))+" HP)")+
+   (f.counter?'<br>Counterattack: take <b>'+f.counter.dmg+"</b>"+(f.counter.kills?' <span class="kill">— you would fall!</span>':""):"<br>No counterattack.");
+ }else if(sel&&mode==="special"&&sel.cls==="archer"&&u&&u.side==="enemy"&&canHitFrom(G,sel,sel.x,sel.y,u,{rmin:2,rmax:4})){
+  var f2=forecast(G,sel,u,{bonus:5,ignoreCover:true});
+  $("forecast").innerHTML="<b>Piercing Shot</b> → <b>"+u.name+"</b>: deal <b>"+f2.dmg+"</b>"+(f2.kills?' <span class="kill">— lethal!</span>':"")+
+   (f2.counter?"<br>Counterattack: take <b>"+f2.counter.dmg+"</b>":"<br>No counterattack.");
+ }else if(sel&&sel.heal&&u&&u.side==="player"&&u.hp<u.maxhp&&dist(sel,u)<=2){
+  $("forecast").innerHTML="<b>"+sel.name+"</b> heals <b>"+u.name+"</b> for <b>"+Math.min(sel.heal,u.maxhp-u.hp)+"</b> HP.";
+ }
+}
+async function enemyTurn(){
+ if(busy||G.phase!=="player"||G.over)return;
+ deselect();busy=true;G.phase="enemy";render();
+ banner("ENEMY TURN");sfx("turn");await sleep(750);
+ var foes=alive(G,"enemy");
+ for(var i=0;i<foes.length;i++){
+  var u=foes[i];
+  if(u.hp<=0||G.over)continue;
+  showUnit(u);
+  /* Vharok slams when two or more of the company stand beside him. */
+  var adjacent=alive(G,"player").filter(function(p){return dist(u,p)===1;});
+  if(u.boss&&adjacent.length>=2){
+   log(u.name+" slams the ground!");sfx("fire");flash(u);
+   var sev=[];adjacent.forEach(function(p){applyDamage(G,p,8,sev,u);});
+   checkEnd(G);await playEvents(sev,u);
+   u.acted=true;await sleep(220);continue;
+  }
+  var plan=aiPlan(G,u);
+  if(plan.to&&(plan.to.x!==u.x||plan.to.y!==u.y)&&plan.to.path)await animateMove(u,plan.to.path);
+  var events=applyPlan(G,u,plan);
+  if(events.length)await playEvents(events,u);
+  else{log(u.name+" advances.");await sleep(200);}
+  render();
+  if(checkEnd(G))break;
+ }
+ busy=false;
+ if(G.over){endChapter();return;}
+ G.turn++;G.phase="player";
+ var fortEvents=startSideTurn(G,"player");
+ banner("YOUR TURN");sfx("turn");
+ if(fortEvents.length)await playEvents(fortEvents,null);
+ log("— Turn "+G.turn+" —");
+ render();
+ var first=alive(G,"player").filter(function(p){return !p.acted;})[0];
+ if(first)showUnit(first);
+}
+function starsFor(){
+ var par=LEVELS[G.level].par,survivors=alive(G,"player").length;
+ var s=1;
+ if(G.turn<=par)s++;
+ if(survivors>=3&&G.turn<=par+3)s++;
+ return Math.min(3,s);
+}
+function carryFromCurrent(extraHeal){
+ var hp={};
+ alive(G,"player").forEach(function(u){
+  hp[u.cls]=extraHeal==="full"?u.maxhp:Math.min(u.maxhp,u.hp+Math.ceil(u.maxhp*0.4));
+ });
+ /* fallen members return at half strength next chapter */
+ ["knight","archer","mage","cleric"].forEach(function(cls){
+  if(hp[cls]==null)hp[cls]=Math.ceil(CLASSES[cls].hp/2);
+ });
+ var c=JSON.parse(JSON.stringify(G.carry));c.hp=hp;return c;
+}
+function endChapter(){
+ render();
+ if(G.over==="lose"){sfx("lose");showLose();return;}
+ sfx("win");
+ totalStats.turns+=G.turn;
+ if(G.level>=LEVELS.length-1){showCampaignWin();return;}
+ showUpgrade();
+}
+function overlay(html){
+ var o=$("overlay");o.innerHTML='<div class="panel">'+html+'</div>';o.classList.add("show");
+}
+function hideOverlay(){$("overlay").classList.remove("show");$("overlay").innerHTML="";}
+function embers(){
+ var s="";for(var i=0;i<14;i++)s+='<span class="ember" style="left:'+(6+i*6.5)+'%;bottom:8%;animation-delay:'+(i*0.37)+'s"></span>';
+ return s;
+}
+function showTitle(){
+ overlay(embers()+'<div class="bigTitle">EMBERLINE</div><div class="tagline">TACTICS · HOLD THE LAST LIGHT</div>'+
+ '<p>The coast\'s last lighthouse still burns, and the Ash Raiders have come to snuff it out. '+
+ 'Lead a company of four — Knight, Archer, Pyromancer, Cleric — through <b>three chapters</b> of grid tactics: '+
+ 'hold bridges, take the high ground, kill their healer, and face Vharok on the Ashen Throne.</p>'+
+ '<div class="cols"><div><h4>Your company</h4>⛨ <b>Knight</b> — front line, Bulwark shield<br>➶ <b>Archer</b> — range 2–3, Piercing Shot<br>✦ <b>Pyromancer</b> — Fireball clears clusters<br>✚ <b>Cleric</b> — heals 9, Radiance for all</div>'+
+ '<div><h4>Fieldcraft</h4>Forest: cover vs arrows · High ground: +2 damage, +1 bow range<br>Fort: +3 defence, mends its holder · River &amp; crags block movement<br>Survivors counterattack — check the forecast before you strike.</div></div>'+
+ '<div class="btnRow"><button class="primary" id="startBtn">Begin the Campaign</button><button id="howBtn">How to Play</button></div>');
+ $("startBtn").onclick=function(){sfx("turn");startCampaign();};
+ $("howBtn").onclick=showHelp;
+}
+function showHelp(){
+ overlay('<div class="bigTitle" style="font-size:38px">How to Play</div>'+
+ '<div class="cols"><div><h4>Each turn</h4>1. Click a teal unit. Blue tiles are its movement (forest &amp; hills cost 2).<br>2. Click a blue tile to move — the path previews on hover. Undo is free until you act.<br>3. Then click a red foe to attack, a green ally to heal, use the unit\'s ✦ Special, or Wait.<br>4. You may also attack without moving. When everyone has acted, press <b>End Turn</b>.</div>'+
+ '<div><h4>Rules of the field</h4>Damage is deterministic: ATK + high-ground bonus − DEF − terrain. The forecast panel always shows exact damage and the counterattack you would take.<br>Archers cannot shoot adjacent foes. A surviving defender counterattacks at 60% if you are in its range.<br>Between chapters the company recovers and you choose an upgrade. Fallen members return at half strength.</div></div>'+
+ '<div class="cols"><div><h4>Keyboard</h4><kbd>Tab</kbd> next unit · <kbd>←↑↓→</kbd> cursor · <kbd>Enter</kbd> confirm tile<br><kbd>Esc</kbd> cancel · <kbd>E</kbd> end turn · <kbd>H</kbd> help · <kbd>M</kbd> sound</div>'+
+ '<div><h4>Winning</h4>Clear all three chapters. Faster, cleaner victories earn up to ★★★ per chapter. Lose the whole company and the light goes out — but you may retry the chapter.</div></div>'+
+ '<div class="btnRow"><button class="primary" id="helpClose">Back</button></div>');
+ $("helpClose").onclick=function(){if(G&&!G.over&&campaign&&campaign.started)hideOverlay();else showTitle();};
+}
+function showChapterIntro(){
+ var L=LEVELS[G.level];
+ overlay('<div class="tagline">'+L.name.split(" — ")[0].toUpperCase()+'</div>'+
+ '<div class="bigTitle" style="font-size:42px">'+L.name.split(" — ")[1]+'</div>'+
+ '<p>'+L.intro+'</p><p style="color:var(--gold)">'+L.objective+'</p>'+
+ '<div class="btnRow"><button class="primary" id="beginBtn">To Battle</button></div>');
+ $("beginBtn").onclick=function(){hideOverlay();banner("YOUR TURN");sfx("turn");};
+}
+function showUpgrade(){
+ var picks=[],pool=UPGRADES.slice(),seed=G.level*2+totalStats.kills;
+ for(var i=0;i<3;i++){picks.push(pool.splice((seed+i*2)%pool.length,1)[0]);}
+ var stars="★★★".slice(0,starsFor())+"☆☆☆".slice(0,3-starsFor());
+ overlay('<div class="tagline">'+LEVELS[G.level].name.toUpperCase()+' — CLEARED IN '+G.turn+' TURNS</div>'+
+ '<div class="stars">'+stars+'</div>'+
+ '<p>The company catches its breath and recovers. Choose one blessing for the road ahead:</p>'+
+ '<div class="upgRow">'+picks.map(function(u,i){
+   return '<div class="upg" data-i="'+i+'"><div class="ic">'+u.icon+'</div><div class="nm">'+u.name+'</div><div class="ds">'+u.desc+'</div></div>';
+  }).join("")+'</div>');
+ document.querySelectorAll(".upg").forEach(function(el){
+  el.onclick=function(){
+   var u=picks[+el.dataset.i];
+   var carry=carryFromCurrent(u.id==="rations"?"full":null);
+   if(u.id==="vitality"){carry.hpBonus+=5;Object.keys(carry.hp).forEach(function(k){carry.hp[k]+=10;});}
+   if(u.id==="sharpen")carry.atkBonus+=1;
+   if(u.id==="aegis")carry.defBonus+=1;
+   if(u.id==="swift")carry.movBonus+=1;
+   if(u.id==="focus")carry.cdBonus=(carry.cdBonus||0)+1;
+   log("Blessing chosen: "+u.name+".");
+   startChapter(G.level+1,carry);
+  };
+ });
+}
+function showCampaignWin(){
+ var stars=starsFor();
+ overlay(embers()+'<div class="tagline">VHAROK HAS FALLEN</div>'+
+ '<div class="bigTitle" style="font-size:44px">The Light Holds</div>'+
+ '<div class="stars">'+"★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars)+'</div>'+
+ '<p>Dawn breaks over Ember Ford. The lighthouse burns on, and ships that would have wrecked '+
+ 'on the dark coast find their way home. The company of four becomes legend.</p>'+
+ '<p style="color:var(--gold)">Campaign: '+totalStats.turns+' turns · '+totalStats.kills+' foes felled · '+
+ totalStats.damage+' damage dealt · '+totalStats.healing+' HP restored</p>'+
+ '<div class="btnRow"><button class="primary" id="againBtn">Play Again</button></div>');
+ $("againBtn").onclick=function(){hideOverlay();showTitle();};
+}
+function showLose(){
+ overlay('<div class="tagline">'+LEVELS[G.level].name.toUpperCase()+'</div>'+
+ '<div class="bigTitle" style="font-size:44px;color:#ff8a7a">The Light Goes Out</div>'+
+ '<p>The company has fallen and the raiders move on the lighthouse. But embers can be rekindled — '+
+ 'retry this chapter with the company as it entered.</p>'+
+ '<div class="btnRow"><button class="primary" id="retryBtn">Retry Chapter</button><button id="restartBtn">Restart Campaign</button></div>');
+ $("retryBtn").onclick=function(){startChapter(G.level,JSON.parse(JSON.stringify(chapterStartCarry)));};
+ $("restartBtn").onclick=function(){hideOverlay();showTitle();};
+}
+function startChapter(levelIdx,carry){
+ chapterStartCarry=JSON.parse(JSON.stringify(carry));
+ G=newGame(levelIdx,carry);
+ sel=null;mode="idle";busy=false;preMove=null;cursor=null;
+ $("log").innerHTML="";
+ renderTiles();render();showUnit(alive(G,"player")[0]);
+ log(LEVELS[levelIdx].name+" — your move.");
+ showChapterIntro();
+}
+function startCampaign(){
+ campaign={started:true};
+ totalStats={kills:0,damage:0,healing:0,turns:0};
+ startChapter(0,{hpBonus:0,atkBonus:0,defBonus:0,movBonus:0,cdBonus:0,hp:null});
+}
+/* deterministic screenshot poses — still fully playable */
+function setupShot(name){
+ campaign={started:true};
+ totalStats={kills:4,damage:61,healing:9,turns:7};
+ if(name==="battle"){
+  startChapter(1,{hpBonus:0,atkBonus:1,defBonus:0,movBonus:0,cdBonus:0,hp:{knight:26,archer:24,mage:19,cleric:26}});
+  hideOverlay();G.turn=3;
+  var pos={knight:[3,4],archer:[5,4],mage:[3,6],cleric:[4,6]};
+  alive(G,"player").forEach(function(u){u.x=pos[u.cls][0];u.y=pos[u.cls][1];});
+  alive(G,"enemy").forEach(function(u,i){u.hp=Math.max(4,u.maxhp-i*3);});
+  log("— Turn 3 —");log("Pyromancer hits Brute for 9.");log("Cleric recovers 9 HP.");
+  var archer=alive(G,"player").filter(function(u){return u.cls==="archer";})[0];
+  render();select(archer);
+  var foe=alive(G,"enemy").filter(function(u){return canHitFrom(G,archer,archer.x,archer.y,u);})[0];
+  if(foe)hoverTile(foe.x,foe.y);
+ }else if(name==="boss"){
+  startChapter(2,{hpBonus:5,atkBonus:1,defBonus:1,movBonus:0,cdBonus:0,hp:{knight:34,archer:24,mage:22,cleric:26}});
+  hideOverlay();G.turn=4;
+  var pos2={knight:[4,4],archer:[3,5],mage:[5,4],cleric:[6,5]};
+  alive(G,"player").forEach(function(u){u.x=pos2[u.cls][0];u.y=pos2[u.cls][1];});
+  var boss=alive(G,"enemy").filter(function(u){return u.boss;})[0];boss.hp=41;
+  log("— Turn 4 —");log("Vharok, Ash Warlord hits Knight for 7.");log("Archer hits Ash Cultist for 8.");
+  var mage=alive(G,"player").filter(function(u){return u.cls==="mage";})[0];
+  render();select(mage);hoverTile(boss.x,boss.y);
+ }else if(name==="upgrade"){
+  startChapter(0,{hpBonus:0,atkBonus:0,defBonus:0,movBonus:0,cdBonus:0,hp:null});
+  hideOverlay();G.turn=6;
+  alive(G,"enemy").forEach(function(u){u.hp=0;});
+  alive(G,"player").forEach(function(u){u.hp=Math.max(9,u.hp-8);});
+  render();showUpgrade();
+ }else{
+  startChapter(0,{hpBonus:0,atkBonus:0,defBonus:0,movBonus:0,cdBonus:0,hp:null});
+  showTitle();
+ }
+}
+function init(){
+ var params=new URLSearchParams(window.location.search);
+ var shot=params.get("shot");
+ /* build a board behind the title so the first paint is the game, not a void */
+ campaign={started:false};totalStats={kills:0,damage:0,healing:0,turns:0};
+ G=newGame(0,null);renderTiles();render();showUnit(alive(G,"player")[0]);
+ $("board").addEventListener("click",function(ev){
+  var t=ev.target.closest(".tile");if(!t)return;
+  clickTile(+t.dataset.x,+t.dataset.y);
+ });
+ $("board").addEventListener("mousemove",function(ev){
+  var t=ev.target.closest(".tile");if(!t)return;
+  hoverTile(+t.dataset.x,+t.dataset.y);
+ });
+ $("endTurn").onclick=function(){enemyTurn();};
+ $("waitBtn").onclick=function(){if(sel&&!busy){log(sel.name+" waits.");afterAction();}};
+ $("undoBtn").onclick=function(){
+  if(sel&&preMove){sel.x=preMove.x;sel.y=preMove.y;sel.moved=false;preMove=null;mode="move";reachCache=reachable(G,sel);render();}
+ };
+ $("specialBtn").onclick=function(){useSpecial();};
+ $("helpBtn").onclick=function(){showHelp();};
+ $("soundBtn").onclick=function(){soundOn=!soundOn;$("soundBtn").textContent="Sound: "+(soundOn?"on":"off");};
+ document.addEventListener("keydown",function(ev){
+  if(ev.key==="h"||ev.key==="H"){showHelp();return;}
+  if(ev.key==="m"||ev.key==="M"){$("soundBtn").click();return;}
+  if($("overlay").classList.contains("show"))return;
+  if(ev.key==="Tab"){
+   ev.preventDefault();
+   var ready=alive(G,"player").filter(function(u){return !u.acted;});
+   if(ready.length){var idx=sel?ready.indexOf(sel):-1;select(ready[(idx+1)%ready.length]);}
+  }else if(ev.key==="Escape"){
+   if(mode==="special"){mode=sel&&sel.moved?"attack":"move";render();}
+   else deselect();
+  }else if(ev.key==="e"||ev.key==="E"){enemyTurn();}
+  else if(ev.key.indexOf("Arrow")===0){
+   ev.preventDefault();
+   cursor=cursor||{x:sel?sel.x:0,y:sel?sel.y:0};
+   if(ev.key==="ArrowLeft")cursor.x=Math.max(0,cursor.x-1);
+   if(ev.key==="ArrowRight")cursor.x=Math.min(W-1,cursor.x+1);
+   if(ev.key==="ArrowUp")cursor.y=Math.max(0,cursor.y-1);
+   if(ev.key==="ArrowDown")cursor.y=Math.min(H-1,cursor.y+1);
+   document.querySelectorAll(".tile.cursor").forEach(function(t){t.classList.remove("cursor");});
+   var e=tileEl(cursor.x,cursor.y);if(e)e.classList.add("cursor");
+   hoverTile(cursor.x,cursor.y);
+  }else if(ev.key==="Enter"&&cursor){clickTile(cursor.x,cursor.y);}
+ });
+ if(shot)setupShot(shot);else showTitle();
+}
+if(typeof document!=="undefined"&&document.getElementById&&document.getElementById("board")){
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+}
+if(typeof window!=="undefined"){
+ window.__EMBER__={W:W,H:H,TERRAIN:TERRAIN,CLASSES:CLASSES,LEVELS:LEVELS,UPGRADES:UPGRADES,
+  newGame:newGame,reachable:reachable,damageCalc:damageCalc,forecast:forecast,
+  applyAttack:applyAttack,applyHeal:applyHeal,aiPlan:aiPlan,applyPlan:applyPlan,
+  startSideTurn:startSideTurn,checkEnd:checkEnd,alive:alive,canHitFrom:canHitFrom,unitAt:unitAt};
+}
+</script>
+</body>
+</html>
